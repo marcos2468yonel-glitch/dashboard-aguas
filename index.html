@@ -785,20 +785,37 @@ $("#file").onchange = e=>{ if(e.target.files[0]) loadFile(e.target.files[0]); e.
 ["dragleave","drop"].forEach(t=>document.addEventListener(t,e=>{e.preventDefault(); if(t==="drop"||e.target===$("#drop")) $("#drop").style.display="none";}));
 document.addEventListener("drop", e=>{ const f=e.dataTransfer.files[0]; if(f) loadFile(f); });
 
+function applyWorkbook(buf, label){
+  const wb = XLSX.read(new Uint8Array(buf), {type:"array", cellDates:true});
+  const sheets = {};
+  for(const n of wb.SheetNames) sheets[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:null});
+  const raw = buildFromSheets(sheets);
+  if(!raw.main.length && !raw.manto.length) throw new Error("No encontré filas válidas (columnas EMPRESA, SEMANA, AÑO, % EJECUTADO).");
+  RAW = raw; SOURCE = label;
+  GK=null; CK=null; combine(); setupFilters(false); render(); $("#srcInfo").textContent = SOURCE;
+}
 function loadFile(f){
   const rd = new FileReader();
   rd.onload = ev=>{
-    try{
-      const wb = XLSX.read(new Uint8Array(ev.target.result), {type:"array", cellDates:true});
-      const sheets = {};
-      for(const n of wb.SheetNames) sheets[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:null});
-      const raw = buildFromSheets(sheets);
-      if(!raw.main.length && !raw.manto.length) throw new Error("No encontré filas válidas (columnas EMPRESA, SEMANA, AÑO, % EJECUTADO).");
-      RAW = raw; SOURCE = `${f.name} · cargado ${new Date().toLocaleString("es-PE",{dateStyle:"short",timeStyle:"short"})}`;
-      GK=null; CK=null; combine(); setupFilters(false); render(); $("#srcInfo").textContent = SOURCE;
-    }catch(err){ alert("No se pudo leer el Excel: "+err.message); }
+    try{ applyWorkbook(ev.target.result, `${f.name} · cargado ${new Date().toLocaleString("es-PE",{dateStyle:"short",timeStyle:"short"})} (solo en este navegador)`); }
+    catch(err){ alert("No se pudo leer el Excel: "+err.message); }
   };
   rd.readAsArrayBuffer(f);
+}
+/* Al abrir desde la web: lee data.xlsx publicado junto a esta página */
+async function loadPublished(){
+  if(location.protocol === "file:") return;
+  try{
+    $("#srcInfo").textContent = "Cargando data.xlsx…";
+    const r = await fetch("data.xlsx?v=" + Date.now(), {cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    const lm = r.headers.get("Last-Modified");
+    const when = lm ? new Date(lm).toLocaleString("es-PE",{dateStyle:"short",timeStyle:"short"}) : "";
+    applyWorkbook(await r.arrayBuffer(), `Datos: data.xlsx${when?" · actualizado "+when:""}`);
+  }catch(err){
+    console.log("data.xlsx no disponible, uso datos incluidos:", err.message);
+    $("#srcInfo").textContent = SOURCE;
+  }
 }
 
 /* ============ inicio ============ */
@@ -811,6 +828,7 @@ function loadFile(f){
   SOURCE = `Datos incluidos: ${snap.name} (${snap.date})`;
   $("#srcInfo").textContent = SOURCE;
   combine(); setupFilters(false); render();
+  loadPublished();
 })();
 </script>
 </body>
