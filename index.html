@@ -802,16 +802,21 @@ function loadFile(f){
   };
   rd.readAsArrayBuffer(f);
 }
-/* Al abrir desde la web: lee data.xlsx publicado junto a esta página */
+/* Al abrir desde la web: lee el Excel publicado junto a esta página */
 async function loadPublished(){
   if(location.protocol === "file:") return;
   try{
-    $("#srcInfo").textContent = "Cargando data.xlsx…";
-    const r = await fetch("data.xlsx?v=" + Date.now(), {cache:"no-store"});
-    if(!r.ok) throw new Error("HTTP " + r.status);
+    const NAMES = ["NUEVA DATA-MANEJO DE AGUAS_act.xlsx", "data.xlsx"];
+    $("#srcInfo").textContent = "Cargando " + NAMES[0] + "…";
+    let r = null, used = null;
+    for(const n of NAMES){
+      const x = await fetch(encodeURIComponent(n) + "?v=" + Date.now(), {cache:"no-store"});
+      if(x.ok){ r = x; used = n; break; }
+    }
+    if(!r) throw new Error("no se encontró el Excel publicado");
     const lm = r.headers.get("Last-Modified");
     const when = lm ? new Date(lm).toLocaleString("es-PE",{dateStyle:"short",timeStyle:"short"}) : "";
-    applyWorkbook(await r.arrayBuffer(), `Datos: data.xlsx${when?" · actualizado "+when:""}`);
+    applyWorkbook(await r.arrayBuffer(), `Datos: ${used}${when?" · actualizado "+when:""}`);
   }catch(err){
     console.log("data.xlsx no disponible, uso datos incluidos:", err.message);
     $("#srcInfo").textContent = SOURCE;
